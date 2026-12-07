@@ -2,11 +2,12 @@
 
 if Bridge.Adapter ~= "esx" then return end
 
-local ESX = exports["es_extended"] and exports["es_extended"].getSharedObject()
-
-if not ESX then
-    TriggerEvent("esx:getSharedObject", function(obj) ESX = obj end)
-end
+local ESX = Bridge.Lazy(function()
+    local ok, obj = pcall(function() return exports["es_extended"]:getSharedObject() end)
+    if ok and obj then return obj end
+    TriggerEvent("esx:getSharedObject", function(shared) obj = shared end) -- legacy ESX
+    return obj
+end)
 
 local notifyColors = {
     sucesso = "success",

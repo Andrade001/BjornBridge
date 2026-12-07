@@ -2,7 +2,7 @@
 
 if Bridge.Adapter ~= "tnet" then return end
 
-local tNet = exports.tnet_core:getSharedObject()
+local tNet = Bridge.Lazy(function() return exports.tnet_core:getSharedObject() end)
 local _itemsCache
 
 local function getOxItems()

@@ -2,7 +2,7 @@
 
 if Bridge.Adapter ~= "qbcore" then return end
 
-local QBCore = exports["qb-core"]:GetCoreObject()
+local QBCore = Bridge.Lazy(function() return exports["qb-core"]:GetCoreObject() end)
 
 local notifyColors = {
     sucesso = "success",

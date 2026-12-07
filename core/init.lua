@@ -154,9 +154,27 @@ local function sortedKeys(list)
     return table.concat(keys, ", ")
 end
 
+-- A resource that only starts after the Bridge in server.cfg is fine: adapters call it at runtime.
+local function exists(resource)
+    local state = GetResourceState(resource)
+    return state ~= "missing" and state ~= "unknown", state
+end
+
 local function isStarted(resource)
     local state = GetResourceState(resource)
-    return state == "started" or state == "starting", state
+    return state == "started" or state == "starting"
+end
+
+-- Framework object fetched on first use (the framework may start after the Bridge).
+function Bridge.Lazy(fetch)
+    return setmetatable({}, {
+        __index = function(self, key)
+            local object = fetch()
+            if type(object) ~= "table" then return nil end
+            setmetatable(self, { __index = object })
+            return object[key]
+        end
+    })
 end
 
 local function validateLanguage()
@@ -181,8 +199,11 @@ local function validateFramework()
     local framework = Bridge.Frameworks[key]
     if not framework then return Bridge.Fail(Lang.frameworkUnknown, tostring(configured), sortedKeys(Bridge.Frameworks)) end
 
-    local started, state = isStarted(framework.resource)
-    if not started then return Bridge.Fail(Lang.frameworkResourceMissing, key, framework.resource, state) end
+    local found, state = exists(framework.resource)
+    if not found then return Bridge.Fail(Lang.frameworkResourceMissing, key, framework.resource, state) end
+    if Bridge.IsServer and not isStarted(framework.resource) then
+        Bridge.Log("warn", Lang.frameworkStartsLater, framework.resource)
+    end
 
     if framework.vrpLib and type(module) ~= "function" then return Bridge.Fail(Lang.vrpLibNotLoaded) end
 
@@ -207,7 +228,7 @@ local function validateInventory()
         return Bridge.Log("warn", Lang.inventoryUnknown, inventory, sortedKeys(Bridge.Inventories))
     end
 
-    if definition.resource and not isStarted(definition.resource) then
+    if definition.resource and not exists(definition.resource) then
         Bridge.Inventory = "default"
         Bridge.Log("warn", Lang.inventoryResourceMissing, inventory)
     end
@@ -229,7 +250,7 @@ local function validateNotify()
         return Bridge.Log("warn", Lang.notifyCustomMissing)
     end
 
-    if definition.resource and not isStarted(definition.resource) then
+    if definition.resource and not exists(definition.resource) then
         Bridge.Notifier = "default"
         Bridge.Log("warn", Lang.notifyResourceMissing, notify, definition.resource)
     end
