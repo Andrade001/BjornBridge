@@ -1,24 +1,6 @@
 ---@diagnostic disable: duplicate-set-field
 
-if not string.find(Bridge.Framework, "vrpex") and not string.find(Bridge.Framework, "vrp") then return end
-
-local libLoaded = false
-local count = GetNumResourceMetadata(Bridge.ResourceName, "shared_script") or 0
-
-for i = 0, count - 1 do
-    local entry = GetResourceMetadata(Bridge.ResourceName, "shared_script", i)
-    if entry == "@vrp/lib/utils.lua" then
-        libLoaded = true
-        break
-    end
-end
-
-if not libLoaded then
-    Wait(300)
-    print(string.format("\n\n^6[BjornBridge]^0 -^1 %s ^0", Lang["vrpLibNotLoaded"]))
-    return
-end
-
+if Bridge.Adapter ~= "vrpex" then return end
 
 local Tunnel = module("vrp", "lib/Tunnel")
 local Proxy = module("vrp", "lib/Proxy")
@@ -33,7 +15,7 @@ local notifyColors = {
 
 function Bridge.Functions.Notify(type, message, source)
     local color = notifyColors[type]
-    TriggerClientEvent("Notify", source or -1, color, message, 5000)
+    TriggerClientEvent("Notify", source, color, message, 5000)
 end
 
 function Bridge.Functions.GetPlayerId(source)
@@ -104,15 +86,44 @@ function Bridge.Functions.GetItemIndex(item)
     return (vRP.itemIndexList and vRP.itemIndexList(item)) or item
 end
 
-function Bridge.Functions.RemoveMoney(source, amount)
-    local user_id = Bridge.Functions.GetPlayerId(source)
-    return vRP.tryFullPayment(user_id, amount) or vRP.tryPayment(user_id, amount)
+-- account: nil = legacy behaviour (wallet, then bank), "cash" or "bank".
+function Bridge.Functions.GetMoney(source, account)
+    local user_id = vRP.getUserId(source)
+    if not user_id then return 0 end
+    account = Bridge.Account(account) or "cash"
+    if account == "cash" then return vRP.getMoney(user_id) or 0 end
+    if account == "bank" then return vRP.getBankMoney(user_id) or 0 end
+    Bridge.Unsupported("GetMoney:" .. account)
+    return 0
 end
 
-function Bridge.Functions.GiveMoney(source, amount)
-    local user_id = Bridge.Functions.GetPlayerId(source)
-    return vRP.giveMoney(user_id, amount)
+function Bridge.Functions.RemoveMoney(source, amount, account)
+    local user_id = vRP.getUserId(source)
+    if not user_id then return false end
+    account = Bridge.Account(account)
+    if account == nil then return vRP.tryFullPayment(user_id, amount) or vRP.tryPayment(user_id, amount) end
+    if account == "cash" then return vRP.tryPayment(user_id, amount) or false end
+    if account == "bank" then
+        local balance = vRP.getBankMoney(user_id) or 0
+        if balance < amount then return false end
+        vRP.setBankMoney(user_id, balance - amount)
+        return true
+    end
+    Bridge.Unsupported("RemoveMoney:" .. account)
+    return false
 end
+
+function Bridge.Functions.GiveMoney(source, amount, account)
+    local user_id = vRP.getUserId(source)
+    if not user_id then return false end
+    account = Bridge.Account(account) or "cash"
+    if account == "cash" then vRP.giveMoney(user_id, amount) return true end
+    if account == "bank" then vRP.giveBankMoney(user_id, amount) return true end
+    Bridge.Unsupported("GiveMoney:" .. account)
+    return false
+end
+
+Bridge.Capabilities["money.bank"] = true
 
 function Bridge.Functions.Revive(source, health)
     vRPClient.killGod(source)
@@ -121,32 +132,4 @@ end
 
 function Bridge.Functions.SetHealth(source, health)
     vRPClient.setHealth(source, health or 400)
-end
-
-function Bridge.Functions.Prompt(source, message, placeholder)
-    local text = Bridge.Callback.AwaitClient(source, "BjornBridge:prompt", nil, message, placeholder or "")
-    if type(text) == "string" then
-        text = text:gsub("^%s*(.-)%s*$", "%1")
-        if text == "" then return nil end
-        return text
-    end
-    return nil
-end
-
-function Bridge.Functions.Request(source, message, timeoutSeconds)
-    local timeoutMs = ((timeoutSeconds or 30) * 1000)
-    local accepted = Bridge.Callback.AwaitClient(source, "BjornBridge:request", timeoutMs, message, timeoutMs)
-    return accepted == true
-end
-
-function Bridge.Functions.Prepare(action, data)
-    return Bridge.DB.Prepare(action, data)
-end
-
-function Bridge.Functions.Query(action, data)
-    return Bridge.DB.Query(action, data)
-end
-
-function Bridge.Functions.Execute(action, data)
-    return Bridge.DB.Execute(action, data)
 end

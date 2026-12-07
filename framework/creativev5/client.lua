@@ -1,7 +1,6 @@
 ---@diagnostic disable: duplicate-set-field
 
-if not string.find(Bridge.Framework, "creativev5") then return end
-
+if Bridge.Adapter ~= "creativev5" then return end
 
 local Tunnel = module("vrp", "lib/Tunnel")
 local Proxy = module("vrp", "lib/Proxy")

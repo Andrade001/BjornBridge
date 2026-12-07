@@ -1,7 +1,6 @@
 ---@diagnostic disable: duplicate-set-field
 
-if not string.find(Bridge.Framework, "esx") then return end
-
+if Bridge.Adapter ~= "esx" then return end
 
 local ESX = exports["es_extended"] and exports["es_extended"].getSharedObject()
 if not ESX then

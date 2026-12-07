@@ -1,7 +1,6 @@
 ---@diagnostic disable: duplicate-set-field
 
-if not string.find(Bridge.Framework, "qbcore") then return end
-
+if Bridge.Adapter ~= "qbcore" then return end
 
 local QBCore = exports["qb-core"]:GetCoreObject()
 

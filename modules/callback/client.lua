@@ -2,6 +2,7 @@ Bridge.Callback = Bridge.Callback or {}
 
 local handlers = {}
 local pending = {}
+local defaultTimeout = 60000
 
 local function generateRequestId()
     local requestId
@@ -17,21 +18,25 @@ end
 
 RegisterNetEvent("BjornBridge:callbackClient", function(requestId, name, ...)
     local handler = handlers[name]
-    if handler then
-        handler(requestId, ...)
-    else
+    local ok, err = true, nil
+    if handler then ok, err = pcall(handler, requestId, ...) end
+
+    if not handler or not ok then
+        if not ok then Bridge.Log("error", Lang.callbackError, tostring(name), tostring(err)) end
         TriggerServerEvent("BjornBridge:callbackClientResult", requestId, nil)
     end
 end)
 
+-- timeoutMs: nil uses 60s, 0 or less waits forever.
 function Bridge.Callback.AwaitServer(name, timeoutMs, ...)
     local requestId = generateRequestId()
     local p = promise.new()
     pending[requestId] = p
+    timeoutMs = timeoutMs or defaultTimeout
 
     TriggerServerEvent("BjornBridge:callbackServer", requestId, name, ...)
 
-    if timeoutMs and timeoutMs > 0 then
+    if timeoutMs > 0 then
         SetTimeout(timeoutMs, function()
             if pending[requestId] then
                 pending[requestId] = nil

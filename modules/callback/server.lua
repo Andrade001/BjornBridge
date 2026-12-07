@@ -2,6 +2,8 @@ Bridge.Callback = Bridge.Callback or {}
 
 local pending = {}
 local serverHandlers = {}
+local rate = {}
+local defaultTimeout = 60000
 
 local function generateRequestId(src)
     local requestId
@@ -11,14 +13,27 @@ local function generateRequestId(src)
     return requestId
 end
 
+-- shortcut: fixed 30 calls/s per player for all callbacks, make it per-callback if a script legitimately needs more
+local function allowCall(src)
+    local now = GetGameTimer()
+    local entry = rate[src]
+    if not entry or now - entry.start >= 1000 then
+        rate[src] = { start = now, count = 1 }
+        return true
+    end
+    entry.count = entry.count + 1
+    return entry.count <= 30
+end
+
 function Bridge.Callback.RegisterServer(name, fn)
     serverHandlers[name] = fn
 end
 
 RegisterNetEvent("BjornBridge:callbackServer", function(requestId, name, ...)
     local src = source
-    local handler = serverHandlers[name]
+    if type(requestId) ~= "string" or type(name) ~= "string" or not allowCall(src) then return end
 
+    local handler = serverHandlers[name]
     if not handler then
         TriggerClientEvent("BjornBridge:callbackServerResult", src, requestId, nil)
         return
@@ -33,6 +48,7 @@ RegisterNetEvent("BjornBridge:callbackServer", function(requestId, name, ...)
 
     local ok, a, b, c, d, e = pcall(handler, src, reply, ...)
     if not ok then
+        Bridge.Log("error", Lang.callbackError, name, tostring(a))
         reply(nil)
         return
     end
@@ -46,15 +62,17 @@ RegisterNetEvent("BjornBridge:callbackServer", function(requestId, name, ...)
     end
 end)
 
+-- timeoutMs: nil uses 60s, 0 or less waits until the player answers or drops.
 function Bridge.Callback.AwaitClient(source, name, timeoutMs, ...)
     local requestId = generateRequestId(source)
     local p = promise.new()
+    timeoutMs = timeoutMs or defaultTimeout
 
     pending[requestId] = { promise = p, source = source }
 
     TriggerClientEvent("BjornBridge:callbackClient", source, requestId, name, ...)
 
-    if timeoutMs and timeoutMs > 0 then
+    if timeoutMs > 0 then
         SetTimeout(timeoutMs, function()
             local entry = pending[requestId]
             if entry then
@@ -69,7 +87,7 @@ end
 
 RegisterNetEvent("BjornBridge:callbackClientResult", function(requestId, ...)
     local entry = pending[requestId]
-    if entry then
+    if entry and entry.source == source then
         pending[requestId] = nil
         entry.promise:resolve(...)
     end
@@ -77,6 +95,7 @@ end)
 
 AddEventHandler("playerDropped", function()
     local src = source
+    rate[src] = nil
     for requestId, entry in pairs(pending) do
         if entry.source == src then
             pending[requestId] = nil
@@ -92,4 +111,3 @@ AddEventHandler("onResourceStop", function(res)
         entry.promise:resolve(nil)
     end
 end)
-

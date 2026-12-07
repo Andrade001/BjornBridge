@@ -1,7 +1,6 @@
 ---@diagnostic disable: duplicate-set-field
 
-if not string.find(Bridge.Framework, "vrpex") then return end
-
+if Bridge.Adapter ~= "tnet" then return end
 
 local notifyColors = {
     sucesso = "sucesso",

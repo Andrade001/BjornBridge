@@ -1,10 +1,16 @@
 ---@diagnostic disable: duplicate-set-field
 
-if not string.find(Bridge.Framework, "tnet") then return end
-
+if Bridge.Adapter ~= "tnet" then return end
 
 local tNet = exports.tnet_core:getSharedObject()
 local _itemsCache
+
+local function getOxItems()
+    if not _itemsCache then
+        _itemsCache = exports.tnet_inventory:Items() or {}
+    end
+    return _itemsCache
+end
 
 local notifyColors = {
     sucesso = "success",
@@ -92,7 +98,7 @@ function Bridge.Functions.GetItemWeight(item)
     local name = (type(item) == 'table' and (item.name or item.item)) or item
     if not name then return 0 end
 
-    local items = GetOxItems()
+    local items = getOxItems()
     local data = items[name]
     return (data and data.weight) or 0
 end
@@ -101,7 +107,7 @@ function Bridge.Functions.GetItemName(item)
     local name = (type(item) == 'table' and (item.name or item.item)) or item
     if not name then return item end
 
-    local items = GetOxItems()
+    local items = getOxItems()
     local data = items[name]
     return (data and (data.label or data.name)) or name
 end
@@ -138,23 +144,4 @@ end
 
 function Bridge.Functions.Request(source, message, timeoutSeconds)
     return tNet.Request(source, message, timeoutSeconds)
-end
-
-function Bridge.Functions.Prepare(action, data)
-    return Bridge.DB.Prepare(action, data)
-end
-
-function Bridge.Functions.Query(action, data)
-    return Bridge.DB.Query(action, data)
-end
-
-function Bridge.Functions.Execute(action, data)
-    return Bridge.DB.Execute(action, data)
-end
-
-function GetOxItems()
-    if not _itemsCache then
-        _itemsCache = exports.tnet_inventory:Items() or {}
-    end
-    return _itemsCache
 end

@@ -4,6 +4,23 @@ local function resolveSql(actionOrSql)
     return Bridge.DB.prepared[actionOrSql] or actionOrSql
 end
 
+function Bridge.DB.Driver()
+    if type(MySQL) == "table" and MySQL.query and MySQL.query.await then return "oxmysql" end
+    if type(MySQL) == "table" and MySQL.Async and MySQL.Async.fetchAll then return "mysql-async" end
+end
+
+function Bridge.Functions.Prepare(action, data)
+    return Bridge.DB.Prepare(action, data)
+end
+
+function Bridge.Functions.Query(action, data)
+    return Bridge.DB.Query(action, data)
+end
+
+function Bridge.Functions.Execute(action, data)
+    return Bridge.DB.Execute(action, data)
+end
+
 function Bridge.DB.Prepare(action, sql)
     Bridge.DB.prepared[action] = sql
     return true

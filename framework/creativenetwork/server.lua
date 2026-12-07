@@ -1,24 +1,6 @@
 ---@diagnostic disable: duplicate-set-field
 
-if not string.find(Bridge.Framework, "creativenetwork") then return end
-
-local libLoaded = false
-local count = GetNumResourceMetadata(Bridge.ResourceName, "shared_script") or 0
-
-for i = 0, count - 1 do
-    local entry = GetResourceMetadata(Bridge.ResourceName, "shared_script", i)
-    if entry == "@vrp/lib/utils.lua" then
-        libLoaded = true
-        break
-    end
-end
-
-if not libLoaded then
-    Wait(300)
-    print(string.format("\n\n^6[BjornBridge]^0 -^2 %s ^0", Lang["vrpLibNotLoaded"]))
-    return
-end
-
+if Bridge.Adapter ~= "creativenetwork" then return end
 
 local Tunnel = module("vrp", "lib/Tunnel")
 local Proxy = module("vrp", "lib/Proxy")
@@ -111,14 +93,33 @@ function Bridge.Functions.GetItemIndex(item)
     return ItemIndex(item)
 end
 
-function Bridge.Functions.RemoveMoney(source, amount)
-    local user_id = Bridge.Functions.GetPlayerId(source)
-    return vRP.PaymentFull(user_id, amount)
+-- account: nil = legacy behaviour (paymentFull), "cash" = "dollars" item. Bank is not exposed by Creative.
+function Bridge.Functions.GetMoney(source, account)
+    account = Bridge.Account(account) or "cash"
+    if account == "cash" then return tonumber(Bridge.Functions.CheckItem(source, "dollars")) or 0 end
+    Bridge.Unsupported("GetMoney:" .. account)
+    return 0
 end
 
-function Bridge.Functions.GiveMoney(source, amount)
+function Bridge.Functions.RemoveMoney(source, amount, account)
+    account = Bridge.Account(account)
+    if account == nil then
+        local user_id = Bridge.Functions.GetPlayerId(source)
+        return user_id and vRP.PaymentFull(user_id, amount) or false
+    end
+    if account == "cash" then return Bridge.Functions.RemoveItem(source, "dollars", amount) and true or false end
+    Bridge.Unsupported("RemoveMoney:" .. account)
+    return false
+end
+
+function Bridge.Functions.GiveMoney(source, amount, account)
+    account = Bridge.Account(account) or "cash"
+    if account ~= "cash" then
+        Bridge.Unsupported("GiveMoney:" .. account)
+        return false
+    end
     local user_id = Bridge.Functions.GetPlayerId(source)
-    return vRP.GiveItem(user_id, "dollars", amount)
+    return user_id and vRP.GiveItem(user_id, "dollars", amount) or false
 end
 
 function Bridge.Functions.Revive(source, health)
@@ -127,32 +128,4 @@ end
 
 function Bridge.Functions.SetHealth(source, health)
     vRP.Revive(source, health or 400)
-end
-
-function Bridge.Functions.Prompt(source, message, placeholder)
-    local text = Bridge.Callback.AwaitClient(source, "BjornBridge:prompt", nil, message, placeholder or "")
-    if type(text) == "string" then
-        text = text:gsub("^%s*(.-)%s*$", "%1")
-        if text == "" then return nil end
-        return text
-    end
-    return nil
-end
-
-function Bridge.Functions.Request(source, message, timeoutSeconds)
-    local timeoutMs = ((timeoutSeconds or 30) * 1000)
-    local accepted = Bridge.Callback.AwaitClient(source, "BjornBridge:request", timeoutMs, message, timeoutMs)
-    return accepted == true
-end
-
-function Bridge.Functions.Prepare(action, data)
-    return Bridge.DB.Prepare(action, data)
-end
-
-function Bridge.Functions.Query(action, data)
-    return Bridge.DB.Query(action, data)
-end
-
-function Bridge.Functions.Execute(action, data)
-    return Bridge.DB.Execute(action, data)
 end

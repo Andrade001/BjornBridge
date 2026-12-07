@@ -50,11 +50,16 @@ local function startRequestTimeout(requestId, timeoutMs)
     end
 end
 
-Bridge.Callback.RegisterClient("BjornBridge:prompt", function(requestId, message, placeholder)
+Bridge.Callback.RegisterClient("BjornBridge:prompt", function(requestId, message, placeholder, timeoutMs)
     if promptState.requestId then
         closePrompt(nil)
     end
     promptState.requestId = requestId
+    if timeoutMs and timeoutMs > 0 then
+        SetTimeout(timeoutMs, function()
+            if promptState.requestId == requestId then closePrompt(nil) end
+        end)
+    end
     SendNUIMessage({
         action = "open",
         mode = "prompt",

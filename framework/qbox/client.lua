@@ -1,7 +1,6 @@
 ---@diagnostic disable: duplicate-set-field
 
-if not string.find(Bridge.Framework, "qbox") then return end
-
+if Bridge.Adapter ~= "qbox" then return end
 
 local notifyColors = {
     sucesso = "success",
